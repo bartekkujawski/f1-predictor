@@ -11,8 +11,9 @@ import { findMemberLeague } from "./league";
 
 export type SeasonTableDependencies = { db: Database; clock: Clock };
 
-// A Season Table row as a Member sees it: by nickname rather than by Player id.
-export type NamedSeasonTableRow = Omit<SeasonTableRow, "memberId"> & { nickname: string };
+// A Season Table row as a Member sees it: by nickname rather than by Player id. Nicknames need not
+// be unique, so the viewer's own row is marked here rather than matched by nickname in the page.
+export type NamedSeasonTableRow = Omit<SeasonTableRow, "memberId"> & { nickname: string; isViewer: boolean };
 
 export type SeasonTableOutcome = { status: "not-a-member" } | { status: "found"; table: NamedSeasonTableRow[] };
 
@@ -84,6 +85,10 @@ export const getSeasonTable = async (
   };
   return {
     status: "found",
-    table: rows.map(({ memberId, ...row }) => ({ ...row, nickname: nicknameOf(memberId) })),
+    table: rows.map(({ memberId, ...row }) => ({
+      ...row,
+      nickname: nicknameOf(memberId),
+      isViewer: memberId === viewerId,
+    })),
   };
 };
