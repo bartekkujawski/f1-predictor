@@ -37,9 +37,14 @@ const regularDrivers: RegularDriver[] = driverIds.map((driverId) => ({ driverId,
 // Both Rounds finish in this order, from the same grid.
 const results: RaceResults = { officialClassification: driverIds, startingGrid: driverIds };
 const topTen = driverIds.slice(0, 10);
+// Each Pick 1–8 is two places off the Top 10 (5 + 10 points), and Picks 9–10 are outside it.
+const otherTopTen = driverIds.slice(2, 12);
 
 const appAdmin = { id: "player-admin", name: "Bartek", email: "admin@example.com", nickname: "Bartek" };
 const ania = { id: "player-ania", name: "Anna Nowak", email: "ania@example.com", nickname: "Ania" };
+const celina = { id: "player-celina", name: "Celina Wrona", email: "celina@example.com", nickname: "Celina" };
+const darek = { id: "player-darek", name: "Darek Sowa", email: "darek@example.com", nickname: "Darek" };
+const emil = { id: "player-emil", name: "Emil Kos", email: "emil@example.com", nickname: "Emil" };
 const outsider = { id: "player-ola", name: "Ola Lis", email: "ola@example.com", nickname: "Ola" };
 
 const BEFORE_LOCK: Record<number, string> = { 1: "2026-03-01T12:00:00Z", 2: "2026-03-15T12:00:00Z" };
@@ -61,7 +66,7 @@ const refreshAt = (db: Database, iso: string, raceResults: Record<number, RaceRe
 // The calendar and Regular Drivers synced, with the App Admin and Ania Members of the League.
 const syncedDatabase = async () => {
   const db = await createTestDatabase();
-  await db.insert(player).values([appAdmin, ania, outsider]);
+  await db.insert(player).values([appAdmin, ania, celina, darek, emil, outsider]);
   const created = await createLeague({ db, appAdminEmails: [appAdmin.email] }, appAdmin.id, "Friends League");
   if (created.status !== "created") {
     throw new Error(`Expected the League to be created, got ${created.status}.`);
@@ -142,6 +147,63 @@ describe("getHome", () => {
     const outcome = await getHome({ db, clock: at(AFTER_ROUND_1_RACE) }, ania.id);
 
     expect(outcome.status === "found" && outcome.home.latestScoredSession).toBeNull();
+  });
+
+  it("shows the top 3 of the Season Table, with the Member's own row once when they are in it", async () => {
+    const { db } = await syncedDatabase();
+    await predict(db, ania.id, 1, "Race", topTen);
+    await predict(db, appAdmin.id, 1, "Race", otherTopTen);
+    await refreshAt(db, AFTER_ROUND_1_RACE, { 1: results });
+
+    const outcome = await getHome({ db, clock: at(AFTER_ROUND_1_RACE) }, ania.id);
+
+    expect(outcome.status === "found" && outcome.home.seasonTable).toEqual([
+      { position: 1, nickname: "Ania", totalPoints: 900, exactHits: 10, isViewer: true },
+      { position: 2, nickname: "Bartek", totalPoints: 8 * 15 * 3, exactHits: 0, isViewer: false },
+    ]);
+  });
+
+  // Bartek 900, Celina 600, Darek 360 and Emil 240 points; Ania has not predicted.
+  const fiveMembersScored = async () => {
+    const { db, joinCode } = await syncedDatabase();
+    for (const joining of [celina, darek, emil]) {
+      await joinLeague({ db }, joining.id, joinCode);
+    }
+    await predict(db, appAdmin.id, 1, "Race", topTen);
+    await predict(db, celina.id, 1, "Qualifying", topTen);
+    await predict(db, darek.id, 1, "Race", otherTopTen);
+    await predict(db, emil.id, 1, "Qualifying", otherTopTen);
+    return db;
+  };
+
+  it("adds the Member's own row at its true position when they are outside the top 3", async () => {
+    const db = await fiveMembersScored();
+    await refreshAt(db, AFTER_ROUND_1_RACE, { 1: results });
+
+    const outcome = await getHome({ db, clock: at(AFTER_ROUND_1_RACE) }, ania.id);
+
+    expect(outcome.status === "found" && outcome.home.seasonTable).toEqual([
+      { position: 1, nickname: "Bartek", totalPoints: 900, exactHits: 10, isViewer: false },
+      { position: 2, nickname: "Celina", totalPoints: 600, exactHits: 10, isViewer: false },
+      { position: 3, nickname: "Darek", totalPoints: 360, exactHits: 0, isViewer: false },
+      { position: 5, nickname: "Ania", totalPoints: 0, exactHits: 0, isViewer: true },
+    ]);
+  });
+
+  it("keeps every Member who shares a top-3 position", async () => {
+    const db = await fiveMembersScored();
+    // Ania predicts the Race like Darek, so they share third place.
+    await predict(db, ania.id, 1, "Race", otherTopTen);
+    await refreshAt(db, AFTER_ROUND_1_RACE, { 1: results });
+
+    const outcome = await getHome({ db, clock: at(AFTER_ROUND_1_RACE) }, appAdmin.id);
+
+    expect(outcome.status === "found" && outcome.home.seasonTable.map(({ position, nickname }) => [position, nickname])).toEqual([
+      [1, "Bartek"],
+      [2, "Celina"],
+      [3, "Ania"],
+      [3, "Darek"],
+    ]);
   });
 
   it("gives a Player who is not a Member nothing", async () => {

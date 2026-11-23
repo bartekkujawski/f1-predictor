@@ -4,6 +4,7 @@ import { orderScoredAgainst, type SessionKind, type SessionStatus } from "../cal
 import type { Clock } from "../clock/clock";
 import type { Database } from "../db/database";
 import { prediction, round, session } from "../db/schema";
+import { getSeasonTable, type NamedSeasonTableRow } from "../league/season-table";
 import { getPlayerPredictions } from "../prediction/prediction";
 import { scoreSession, type SessionScore, toTop10 } from "../scoring/session-score";
 
@@ -29,6 +30,9 @@ export type Home = {
   nextOpenRound: HomeRound | null;
   // Null until the first Session of the Season is scored.
   latestScoredSession: LatestScoredSession | null;
+  // The Season Table cut to the top 3, plus the Member's own row at its true position when they are
+  // not in it.
+  seasonTable: NamedSeasonTableRow[];
 };
 
 export type HomeOutcome = { status: "not-a-member" } | { status: "found"; home: Home };
@@ -86,6 +90,25 @@ const scoreOwnPrediction = async (
   return scoreSession(kind, toTop10(order), found.picks);
 };
 
+const SHORT_TABLE_POSITIONS = 3;
+
+// Cut by position rather than by row count, so Members sharing third place are all kept instead of
+// some being dropped by nickname.
+const shortenSeasonTable = (table: NamedSeasonTableRow[]): NamedSeasonTableRow[] => {
+  const top = table.filter((row) => row.position <= SHORT_TABLE_POSITIONS);
+  const own = table.find((row) => row.isViewer);
+  return own && !top.includes(own) ? [...top, own] : top;
+};
+
+const findShortSeasonTable = async (dependencies: HomeDependencies, playerId: string) => {
+  const outcome = await getSeasonTable(dependencies, playerId);
+  // The caller has already checked that the Player is a Member.
+  if (outcome.status !== "found") {
+    throw new Error(`Expected a Season Table for Member ${playerId}, got ${outcome.status}.`);
+  }
+  return shortenSeasonTable(outcome.table);
+};
+
 // What a Member should do now: the next open Round to predict, how they did in the latest Scored
 // Session, and where they stand in the Season Table. Built from the use-cases behind the Calendar,
 // the Round page and the Season Table, so Home applies the same rules. Only for Members.
@@ -116,6 +139,7 @@ export const getHome = async (dependencies: HomeDependencies, playerId: string):
             ),
           }
         : null,
+      seasonTable: await findShortSeasonTable(dependencies, playerId),
     },
   };
 };
