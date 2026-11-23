@@ -21,6 +21,7 @@ export type HomeRound = { number: number; name: string; sessions: HomeSession[] 
 export type LatestScoredSession = {
   round: { number: number; name: string };
   kind: SessionKind;
+  locksAt: Date;
   status: SessionStatus;
   score: SessionScore;
 };
@@ -129,6 +130,7 @@ export const getHome = async (dependencies: HomeDependencies, playerId: string):
         ? {
             round: { number: latestScored.round.number, name: latestScored.round.name },
             kind: latestScored.kind,
+            locksAt: latestScored.locksAt,
             status: latestScored.status,
             score: await scoreOwnPrediction(
               dependencies.db,

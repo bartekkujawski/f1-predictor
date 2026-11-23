@@ -126,6 +126,7 @@ describe("getHome", () => {
     expect(outcome.status === "found" && outcome.home.latestScoredSession).toEqual({
       round: { number: 1, name: "Bahrain Grand Prix" },
       kind: "Race",
+      locksAt: bahrain.qualifyingStartsAt,
       status: { state: "scored", provisional: true },
       score: { points: 900, exactHits: 10 },
     });
