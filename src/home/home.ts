@@ -1,8 +1,11 @@
-import { listCalendar } from "../calendar/list-calendar";
-import type { SessionKind, SessionStatus } from "../calendar/session";
+import { and, eq } from "drizzle-orm";
+import { type Calendar, listCalendar } from "../calendar/list-calendar";
+import { orderScoredAgainst, type SessionKind, type SessionStatus } from "../calendar/session";
 import type { Clock } from "../clock/clock";
 import type { Database } from "../db/database";
+import { prediction, round, session } from "../db/schema";
 import { getPlayerPredictions } from "../prediction/prediction";
+import { scoreSession, type SessionScore, toTop10 } from "../scoring/session-score";
 
 export type HomeDependencies = { db: Database; clock: Clock };
 
@@ -12,9 +15,20 @@ export type HomeSession = { kind: SessionKind; locksAt: Date; status: SessionSta
 
 export type HomeRound = { number: number; name: string; sessions: HomeSession[] };
 
+// The Scored Session that came last, with the Member's Session Score: computed on every read, never
+// stored (ADR-0007). A Member without a Prediction for it scores 0.
+export type LatestScoredSession = {
+  round: { number: number; name: string };
+  kind: SessionKind;
+  status: SessionStatus;
+  score: SessionScore;
+};
+
 export type Home = {
   // The first Round with a Session still open, or null once every Session of the Season has locked.
   nextOpenRound: HomeRound | null;
+  // Null until the first Session of the Season is scored.
+  latestScoredSession: LatestScoredSession | null;
 };
 
 export type HomeOutcome = { status: "not-a-member" } | { status: "found"; home: Home };
@@ -39,6 +53,39 @@ const findHomeRound = async (dependencies: HomeDependencies, playerId: string, r
   };
 };
 
+// The Calendar lists Rounds and their Sessions in order, so the last scored one is the latest. A
+// Cancelled Session is not a Scored Session: it has no Top 10.
+const findLatestScored = (calendar: Calendar) =>
+  calendar.rounds
+    .flatMap((calendarRound) => calendarRound.sessions.map((calendarSession) => ({ round: calendarRound, ...calendarSession })))
+    .findLast((calendarSession) => calendarSession.status.state === "scored");
+
+// Only the Member's own Prediction is loaded: Home shows nobody else's.
+const scoreOwnPrediction = async (
+  db: Database,
+  season: number,
+  playerId: string,
+  roundNumber: number,
+  kind: SessionKind,
+): Promise<SessionScore> => {
+  const [found] = await db
+    .select({
+      officialClassification: session.officialClassification,
+      startingGrid: session.startingGrid,
+      picks: prediction.picks,
+    })
+    .from(session)
+    .innerJoin(round, eq(session.roundId, round.id))
+    .leftJoin(prediction, and(eq(prediction.sessionId, session.id), eq(prediction.playerId, playerId)))
+    .where(and(eq(round.season, season), eq(round.number, roundNumber), eq(session.kind, kind)));
+  const order = found && orderScoredAgainst(kind, found);
+  // The Calendar has just listed this Session as scored, so it has an order to score against.
+  if (!order) {
+    throw new Error(`Expected Round ${roundNumber} ${kind} to be scored.`);
+  }
+  return scoreSession(kind, toTop10(order), found.picks);
+};
+
 // What a Member should do now: the next open Round to predict, how they did in the latest Scored
 // Session, and where they stand in the Season Table. Built from the use-cases behind the Calendar,
 // the Round page and the Season Table, so Home applies the same rules. Only for Members.
@@ -48,12 +95,27 @@ export const getHome = async (dependencies: HomeDependencies, playerId: string):
     return { status: "not-a-member" };
   }
   const { calendar } = calendarOutcome;
+  const latestScored = findLatestScored(calendar);
 
   return {
     status: "found",
     home: {
       nextOpenRound:
         calendar.nextOpenRound === null ? null : await findHomeRound(dependencies, playerId, calendar.nextOpenRound),
+      latestScoredSession: latestScored
+        ? {
+            round: { number: latestScored.round.number, name: latestScored.round.name },
+            kind: latestScored.kind,
+            status: latestScored.status,
+            score: await scoreOwnPrediction(
+              dependencies.db,
+              calendar.season,
+              playerId,
+              latestScored.round.number,
+              latestScored.kind,
+            ),
+          }
+        : null,
     },
   };
 };

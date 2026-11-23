@@ -34,6 +34,8 @@ const driverIds = [
 ];
 const regularDrivers: RegularDriver[] = driverIds.map((driverId) => ({ driverId, code: driverId, name: driverId }));
 
+// Both Rounds finish in this order, from the same grid.
+const results: RaceResults = { officialClassification: driverIds, startingGrid: driverIds };
 const topTen = driverIds.slice(0, 10);
 
 const appAdmin = { id: "player-admin", name: "Bartek", email: "admin@example.com", nickname: "Bartek" };
@@ -41,6 +43,7 @@ const ania = { id: "player-ania", name: "Anna Nowak", email: "ania@example.com",
 const outsider = { id: "player-ola", name: "Ola Lis", email: "ola@example.com", nickname: "Ola" };
 
 const BEFORE_LOCK: Record<number, string> = { 1: "2026-03-01T12:00:00Z", 2: "2026-03-15T12:00:00Z" };
+const AFTER_ROUND_1_RACE = "2026-03-08T18:00:00Z";
 
 const at = (iso: string) => fixedClock(new Date(iso));
 
@@ -103,6 +106,42 @@ describe("getHome", () => {
     const outcome = await getHome({ db, clock: at("2026-03-22T20:00:00Z") }, ania.id);
 
     expect(outcome.status === "found" && outcome.home.nextOpenRound).toBeNull();
+  });
+
+  it("shows the latest Scored Session with the Member's Session Score", async () => {
+    const { db } = await syncedDatabase();
+    await predict(db, ania.id, 1, "Qualifying", topTen);
+    await predict(db, ania.id, 1, "Race", topTen);
+    await refreshAt(db, AFTER_ROUND_1_RACE, { 1: results });
+
+    const outcome = await getHome({ db, clock: at(AFTER_ROUND_1_RACE) }, ania.id);
+
+    // Both Sessions of Round 1 are scored; the Race came last. A Perfect Top 10 in a Race: ten
+    // Exact Hits of 25 points, plus 50, times 3. Provisional until Round 2 starts.
+    expect(outcome.status === "found" && outcome.home.latestScoredSession).toEqual({
+      round: { number: 1, name: "Bahrain Grand Prix" },
+      kind: "Race",
+      status: { state: "scored", provisional: true },
+      score: { points: 900, exactHits: 10 },
+    });
+  });
+
+  it("scores a Member without a Prediction for the latest Scored Session 0", async () => {
+    const { db } = await syncedDatabase();
+    await refreshAt(db, AFTER_ROUND_1_RACE, { 1: results });
+
+    const outcome = await getHome({ db, clock: at(AFTER_ROUND_1_RACE) }, ania.id);
+
+    expect(outcome.status === "found" && outcome.home.latestScoredSession?.score).toEqual({ points: 0, exactHits: 0 });
+  });
+
+  it("shows no Scored Session before any results are published", async () => {
+    const { db } = await syncedDatabase();
+
+    // Round 1 has been raced, but its results are not in the source yet.
+    const outcome = await getHome({ db, clock: at(AFTER_ROUND_1_RACE) }, ania.id);
+
+    expect(outcome.status === "found" && outcome.home.latestScoredSession).toBeNull();
   });
 
   it("gives a Player who is not a Member nothing", async () => {
