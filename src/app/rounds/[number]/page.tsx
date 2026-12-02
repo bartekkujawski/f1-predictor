@@ -4,20 +4,27 @@ import { getSignedInPlayer } from "../../../auth/signed-in-player";
 import { LocalTime } from "../../../calendar/local-time";
 import { SessionStatusBadge } from "../../../calendar/session-status-badge";
 import { getCurrentPlayerPredictions } from "../../../prediction/current-prediction";
-import type { RoundSession } from "../../../prediction/prediction";
-import { PicksList } from "../../../prediction/picks-list";
-import { PredictionForm } from "../../../prediction/prediction-form";
-import type { RegularDriver } from "../../../results-source/results-source";
+import type { RoundPredictions, RoundSession } from "../../../prediction/prediction";
+import { PredictionInShort } from "../../../prediction/prediction-in-short";
 import { Card } from "../../../ui/card";
 
-const LockedSessionView = ({ session, regularDrivers }: { session: RoundSession; regularDrivers: RegularDriver[] }) => {
-  if (!session.prediction) {
-    return <p>You have no Prediction for this Session, so you will score 0 for it.</p>;
+// Where the Member stands in the Session: their Session Score once there is one, else their
+// Prediction in short. Predicting and the results are on the Session page.
+const MemberStanding = ({ session, round }: { session: RoundSession; round: RoundPredictions }) => {
+  if (session.score) {
+    return (
+      <p className="tabular-nums">
+        {session.score.points} points, {session.score.exactHits} {session.score.exactHits === 1 ? "Exact Hit" : "Exact Hits"}
+      </p>
+    );
   }
-  return <PicksList prediction={session.prediction} regularDrivers={regularDrivers} />;
+  if (session.prediction) {
+    return <PredictionInShort prediction={session.prediction} regularDrivers={round.regularDrivers} />;
+  }
+  return <p className="text-text-muted">No Prediction</p>;
 };
 
-// One Round, where a Member builds a Top 10 for each of its Sessions until the Lock.
+// One Round: a card per Session, however many the Round has, each leading to its Session page.
 export default async function RoundPage({ params }: PageProps<"/rounds/[number]">) {
   const roundNumber = Number((await params).number);
   if (!Number.isInteger(roundNumber)) {
@@ -45,27 +52,24 @@ export default async function RoundPage({ params }: PageProps<"/rounds/[number]"
       <h1 className="text-2xl font-bold">
         Round {round.number}: {round.name}
       </h1>
-      {round.sessions.map((session) => (
-        <Card key={session.kind} className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-lg font-semibold">
-              <Link href={`/rounds/${round.number}/${session.kind}`}>{session.kind}</Link>
-            </h2>
-            <SessionStatusBadge session={session} />
-          </div>
-          <p className="text-sm text-text-muted">
-            {session.status.state === "open" ? "Locks" : "Locked"} <LocalTime iso={session.locksAt.toISOString()} />
-          </p>
-          {session.status.state !== "open" ? (
-            <LockedSessionView session={session} regularDrivers={round.regularDrivers} />
-          ) : round.regularDrivers.length === 0 ? (
-            // Regular Drivers come from the Season's first Race (ADR-0002).
-            <p>The driver list is not available yet.</p>
-          ) : (
-            <PredictionForm round={round.number} kind={session.kind} saved={session.prediction} regularDrivers={round.regularDrivers} />
-          )}
-        </Card>
-      ))}
+      <ul className="space-y-3">
+        {round.sessions.map((session) => (
+          <li key={session.kind}>
+            <Link href={`/rounds/${round.number}/${session.kind}`} className="block">
+              <Card className="space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-lg font-semibold">{session.kind}</h2>
+                  <SessionStatusBadge session={session} />
+                </div>
+                <p className="text-sm text-text-muted">
+                  {session.status.state === "open" ? "Locks" : "Locked"} <LocalTime iso={session.locksAt.toISOString()} />
+                </p>
+                <MemberStanding session={session} round={round} />
+              </Card>
+            </Link>
+          </li>
+        ))}
+      </ul>
     </main>
   );
 }
