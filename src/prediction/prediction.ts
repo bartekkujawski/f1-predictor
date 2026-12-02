@@ -10,6 +10,7 @@ import {
   type SessionKind,
   type SessionStatus,
   sessionStatusAt,
+  type StoredSession,
   storedSessionColumns,
 } from "../calendar/session";
 import type { Clock } from "../clock/clock";
@@ -21,13 +22,16 @@ import { type Prediction, scoreSession, type SessionScore, TOP_10_SIZE, toTop10 
 
 export type PredictionDependencies = { db: Database; clock: Clock };
 
-// A Session of the Round, with the Player's own Prediction for it.
+// A Session of the Round, with the Player's own Prediction for it and its Session Score.
 export type RoundSession = {
   kind: SessionKind;
   locksAt: Date;
   status: SessionStatus;
   // Null when the Player has no Prediction for this Session yet.
   prediction: Prediction | null;
+  // Null while the Session is open or locked waiting for its Top 10. Once it is scored or
+  // cancelled, a Player without a Prediction scores 0.
+  score: SessionScore | null;
 };
 
 // A Round as the Player predicts it: their own Predictions and the drivers they may pick.
@@ -107,6 +111,17 @@ const listRegularDrivers = (db: Database, season: number): Promise<RegularDriver
     .where(eq(regularDriver.season, season))
     .orderBy(asc(regularDriver.name));
 
+// A Prediction's Session Score once the Session is scored or cancelled, else null: computed on every
+// read, never stored (ADR-0007). A Cancelled Session has no Top 10, which the scoring module scores
+// as 0 for everyone.
+const scoreOnceDecided = (stored: StoredSession, status: SessionStatus, picks: Prediction | null): SessionScore | null => {
+  if (status.state === "open" || status.state === "locked") {
+    return null;
+  }
+  const order = orderScoredAgainst(stored.kind, stored);
+  return scoreSession(stored.kind, order ? toTop10(order.slice(0, TOP_10_SIZE)) : null, picks);
+};
+
 // The Player's own Predictions for one Round of the current Season. Only for Members.
 export const getPlayerPredictions = async (
   { db, clock }: PredictionDependencies,
@@ -139,12 +154,16 @@ export const getPlayerPredictions = async (
     round: {
       number: roundNumber,
       name: rows[0].name,
-      sessions: rows.map(({ stored, picks }) => ({
-        kind: stored.kind,
-        locksAt: stored.locksAt,
-        status: sessionStatusAt(stored, nextRoundStartsAt, now),
-        prediction: picks,
-      })),
+      sessions: rows.map(({ stored, picks }) => {
+        const status = sessionStatusAt(stored, nextRoundStartsAt, now);
+        return {
+          kind: stored.kind,
+          locksAt: stored.locksAt,
+          status,
+          prediction: picks,
+          score: scoreOnceDecided(stored, status, picks),
+        };
+      }),
       regularDrivers: drivers,
     },
   };
@@ -204,8 +223,6 @@ export const getSessionPredictions = async (
 
   const status = sessionStatusAt(found.stored, await findNextRoundStart(db, season, roundNumber), now);
   const top10 = orderScoredAgainst(kind, found.stored)?.slice(0, TOP_10_SIZE) ?? null;
-  // A Cancelled Session has no Top 10, which the scoring module scores as 0 for everyone.
-  const scoredTop10 = top10 ? toTop10(top10) : null;
 
   // Scores only come with every Member's Predictions, so before the Lock there are none to see.
   const visible: VisiblePredictions =
@@ -215,7 +232,7 @@ export const getSessionPredictions = async (
           state: "locked",
           members: (await listMemberPredictions(db, found.id, viewerId)).map((member) => ({
             ...member,
-            score: status.state === "locked" ? null : scoreSession(kind, scoredTop10, member.prediction),
+            score: scoreOnceDecided(found.stored, status, member.prediction),
           })),
         };
 

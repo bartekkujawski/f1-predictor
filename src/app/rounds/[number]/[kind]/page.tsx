@@ -6,9 +6,10 @@ import { LocalTime } from "../../../../calendar/local-time";
 import { SessionStatusBadge } from "../../../../calendar/session-status-badge";
 import { getCurrentSessionPredictions } from "../../../../prediction/current-prediction";
 import { PicksList } from "../../../../prediction/picks-list";
+import { PredictionForm } from "../../../../prediction/prediction-form";
+import { SessionScoreView } from "../../../../prediction/session-score-view";
 import type { SessionPredictions } from "../../../../prediction/prediction";
 import { Top10List } from "../../../../prediction/top-10-list";
-import type { SessionScore } from "../../../../scoring/session-score";
 import { Card } from "../../../../ui/card";
 
 // Shown until what the Session is scored against is published, instead of a Session Score of 0 for
@@ -25,12 +26,6 @@ const CANCELLED: Record<ScoredAgainst, string> = {
   "Official Classification": "This Session was cancelled: it has no Official Classification, so everyone scores 0.",
 };
 
-const SessionScoreView = ({ score }: { score: SessionScore }) => (
-  <p className="text-sm text-text-muted tabular-nums">
-    {score.points} points, {score.exactHits} {score.exactHits === 1 ? "Exact Hit" : "Exact Hits"}
-  </p>
-);
-
 const Top10View = ({ session: { status, top10, scoredAgainst, regularDrivers } }: { session: SessionPredictions }) => (
   <Card className="space-y-3">
     <h2 className="text-lg font-semibold">Top 10 of the {scoredAgainst}</h2>
@@ -42,7 +37,7 @@ const Top10View = ({ session: { status, top10, scoredAgainst, regularDrivers } }
   </Card>
 );
 
-// One Session's Predictions: the viewer's own until the Lock, every Member's from the Lock on.
+// One Session: the only place to predict, until the Lock. From the Lock on, every Member's Prediction.
 export default async function SessionPage({ params }: PageProps<"/rounds/[number]/[kind]">) {
   const { number, kind } = await params;
   const roundNumber = Number(number);
@@ -79,10 +74,16 @@ export default async function SessionPage({ params }: PageProps<"/rounds/[number
           </p>
           <Card className="space-y-3">
             <h2 className="text-lg font-semibold">Your Prediction</h2>
-            {session.visible.own ? (
-              <PicksList prediction={session.visible.own} regularDrivers={session.regularDrivers} />
+            {session.regularDrivers.length === 0 ? (
+              // Regular Drivers come from the Season's first Race (ADR-0002).
+              <p className="text-text-muted">The driver list is not available yet.</p>
             ) : (
-              <p className="text-text-muted">You have no Prediction for this Session yet.</p>
+              <PredictionForm
+                round={session.round.number}
+                kind={session.kind}
+                saved={session.visible.own}
+                regularDrivers={session.regularDrivers}
+              />
             )}
           </Card>
         </>
@@ -96,7 +97,7 @@ export default async function SessionPage({ params }: PageProps<"/rounds/[number
           {session.visible.members.map(({ nickname, prediction, score }, index) => (
             <Card key={index} className="space-y-2">
               <h2 className="text-lg font-semibold">{nickname}</h2>
-              {score && <SessionScoreView score={score} />}
+              {score && <SessionScoreView score={score} className="text-sm text-text-muted" />}
               {prediction ? (
                 <PicksList prediction={prediction} regularDrivers={session.regularDrivers} />
               ) : (

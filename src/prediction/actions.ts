@@ -43,7 +43,10 @@ export const savePredictionFromForm = async (
     case "invalid":
       return { message: INVALID_MESSAGES[outcome.reason] };
     case "saved":
+      // Home, the Round page's card and the Session page all show the saved Prediction.
+      revalidatePath("/");
       revalidatePath(`/rounds/${round}`);
+      revalidatePath(`/rounds/${round}/${kind}`);
       return { message: "Saved." };
   }
 };
