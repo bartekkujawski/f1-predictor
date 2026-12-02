@@ -234,8 +234,8 @@ describe("getPlayerPredictions", () => {
       number: 1,
       name: "Bahrain Grand Prix",
       sessions: [
-        { kind: "Qualifying", locksAt: bahrain.qualifyingStartsAt, status: { state: "open" }, prediction: null },
-        { kind: "Race", locksAt: bahrain.qualifyingStartsAt, status: { state: "open" }, prediction: null },
+        { kind: "Qualifying", locksAt: bahrain.qualifyingStartsAt, status: { state: "open" }, prediction: null, score: null },
+        { kind: "Race", locksAt: bahrain.qualifyingStartsAt, status: { state: "open" }, prediction: null, score: null },
       ],
       regularDrivers: expect.arrayContaining(regularDrivers),
     });
@@ -281,6 +281,41 @@ describe("getPlayerPredictions", () => {
     const round = await aniasRound(db, BEFORE_LOCK);
 
     expect(predictionOf(round, "Race")).toBeNull();
+  });
+
+  it("has no Session Score while a Session is locked waiting for its results", async () => {
+    const db = await syncedDatabase();
+    await savePrediction({ db, clock: at(BEFORE_LOCK) }, ania.id, { round: 1, kind: "Race", picks: topTen });
+
+    const round = await aniasRound(db, AFTER_RACE);
+
+    expect(round.sessions.map(({ score }) => score)).toEqual([null, null]);
+  });
+
+  it("gives each Scored Session the Member's own Session Score, and 0 where they did not predict", async () => {
+    const db = await syncedDatabase();
+    await savePrediction({ db, clock: at(BEFORE_LOCK) }, ania.id, { round: 1, kind: "Race", picks: topTen });
+    await storeResults(db, { officialClassification: driverIds, startingGrid: driverIds });
+
+    const round = await aniasRound(db, AFTER_RACE);
+
+    expect(round.sessions.map(({ kind, score }) => ({ kind, score }))).toEqual([
+      { kind: "Qualifying", score: { points: 0, exactHits: 0 } },
+      // A Perfect Top 10: ten Exact Hits of 25 points, plus 50, times the Race's 3.
+      { kind: "Race", score: { points: (10 * 25 + 50) * 3, exactHits: 10 } },
+    ]);
+  });
+
+  it("gives a Member 0 in a Cancelled Session, even with a Prediction", async () => {
+    const db = await syncedDatabase([bahrain, saudiArabia]);
+    await savePrediction({ db, clock: at(BEFORE_LOCK) }, ania.id, { round: 1, kind: "Race", picks: topTen });
+
+    const round = await aniasRound(db, saudiArabia.qualifyingStartsAt.toISOString());
+
+    expect(round.sessions.map(({ score }) => score)).toEqual([
+      { points: 0, exactHits: 0 },
+      { points: 0, exactHits: 0 },
+    ]);
   });
 });
 

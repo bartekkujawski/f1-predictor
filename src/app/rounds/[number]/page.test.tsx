@@ -36,7 +36,7 @@ const roundWith = (kind: SessionKind, status: SessionStatus) => {
     round: {
       number: 1,
       name: "Australian Grand Prix",
-      sessions: [{ kind, locksAt: new Date("2026-03-07T05:00:00Z"), status, prediction: null }],
+      sessions: [{ kind, locksAt: new Date("2026-03-07T05:00:00Z"), status, prediction: null, score: null }],
       regularDrivers: [],
     },
   });
