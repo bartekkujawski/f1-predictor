@@ -102,10 +102,10 @@ describe("getSeasonTable", () => {
       status: "found",
       table: [
         // A Perfect Top 10 in a Race: ten Exact Hits of 25 points, plus 50, times 3.
-        { position: 1, nickname: "Ania", totalPoints: 900, exactHits: 10 },
-        { position: 1, nickname: "Bartek", totalPoints: 900, exactHits: 10 },
-        { position: 3, nickname: "Celina", totalPoints: 8 * 15 * 3, exactHits: 0 },
-        { position: 4, nickname: "Darek", totalPoints: 0, exactHits: 0 },
+        { position: 1, nickname: "Ania", totalPoints: 900, exactHits: 10, isViewer: true },
+        { position: 1, nickname: "Bartek", totalPoints: 900, exactHits: 10, isViewer: false },
+        { position: 3, nickname: "Celina", totalPoints: 8 * 15 * 3, exactHits: 0, isViewer: false },
+        { position: 4, nickname: "Darek", totalPoints: 0, exactHits: 0, isViewer: false },
       ],
     });
   });
@@ -123,8 +123,8 @@ describe("getSeasonTable", () => {
     expect(outcome).toEqual({
       status: "found",
       table: [
-        { position: 1, nickname: "Ania", totalPoints: 600, exactHits: 10 },
-        { position: 2, nickname: "Bartek", totalPoints: 600, exactHits: 8 },
+        { position: 1, nickname: "Ania", totalPoints: 600, exactHits: 10, isViewer: false },
+        { position: 2, nickname: "Bartek", totalPoints: 600, exactHits: 8, isViewer: true },
       ],
     });
   });
@@ -141,8 +141,8 @@ describe("getSeasonTable", () => {
     expect(outcome).toEqual({
       status: "found",
       table: [
-        { position: 1, nickname: "Ania", totalPoints: 8 * 15 * 3, exactHits: 0 },
-        { position: 2, nickname: "Bartek", totalPoints: 0, exactHits: 0 },
+        { position: 1, nickname: "Ania", totalPoints: 8 * 15 * 3, exactHits: 0, isViewer: true },
+        { position: 2, nickname: "Bartek", totalPoints: 0, exactHits: 0, isViewer: false },
       ],
     });
   });
@@ -160,6 +160,7 @@ describe("getSeasonTable", () => {
       nickname: "Ania",
       totalPoints: 600,
       exactHits: 10,
+      isViewer: true,
     });
   });
 
@@ -174,8 +175,27 @@ describe("getSeasonTable", () => {
     expect(outcome).toEqual({
       status: "found",
       table: [
-        { position: 1, nickname: "Ania", totalPoints: 0, exactHits: 0 },
-        { position: 1, nickname: "Bartek", totalPoints: 0, exactHits: 0 },
+        { position: 1, nickname: "Ania", totalPoints: 0, exactHits: 0, isViewer: true },
+        { position: 1, nickname: "Bartek", totalPoints: 0, exactHits: 0, isViewer: false },
+      ],
+    });
+  });
+
+  it("marks the viewer's own row, even when another Member has the same nickname", async () => {
+    const { db, joinCode } = await syncedDatabase();
+    await db.insert(player).values({ id: "player-ania-2", name: "Ania Kot", email: "ania.kot@example.com", nickname: "Ania" });
+    await joinLeague({ db }, "player-ania-2", joinCode);
+    await predict(db, ania.id, 1, "Race", topTen);
+    await refreshAt(db, AFTER_ROUND_1_RACE, { 1: results });
+
+    const outcome = await getSeasonTable({ db, clock: at(AFTER_ROUND_1_RACE) }, ania.id);
+
+    expect(outcome).toEqual({
+      status: "found",
+      table: [
+        { position: 1, nickname: "Ania", totalPoints: 900, exactHits: 10, isViewer: true },
+        { position: 2, nickname: "Ania", totalPoints: 0, exactHits: 0, isViewer: false },
+        { position: 2, nickname: "Bartek", totalPoints: 0, exactHits: 0, isViewer: false },
       ],
     });
   });
