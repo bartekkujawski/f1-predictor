@@ -4,19 +4,20 @@ import { getSignedInPlayer } from "../../../auth/signed-in-player";
 import { LocalTime } from "../../../calendar/local-time";
 import { SessionStatusBadge } from "../../../calendar/session-status-badge";
 import { getCurrentPlayerPredictions } from "../../../prediction/current-prediction";
-import type { RoundPredictions, RoundSession } from "../../../prediction/prediction";
+import type { RoundSession } from "../../../prediction/prediction";
 import { PredictionInShort } from "../../../prediction/prediction-in-short";
 import { SessionScoreView } from "../../../prediction/session-score-view";
+import type { RegularDriver } from "../../../results-source/results-source";
 import { Card } from "../../../ui/card";
 
 // Where the Member stands in the Session: their Session Score once there is one, else their
 // Prediction in short. Predicting and the results are on the Session page.
-const MemberStanding = ({ session, round }: { session: RoundSession; round: RoundPredictions }) => {
+const OwnSessionSummary = ({ session, regularDrivers }: { session: RoundSession; regularDrivers: RegularDriver[] }) => {
   if (session.score) {
     return <SessionScoreView score={session.score} />;
   }
   if (session.prediction) {
-    return <PredictionInShort prediction={session.prediction} regularDrivers={round.regularDrivers} />;
+    return <PredictionInShort prediction={session.prediction} regularDrivers={regularDrivers} />;
   }
   return <p className="text-text-muted">No Prediction</p>;
 };
@@ -61,7 +62,7 @@ export default async function RoundPage({ params }: PageProps<"/rounds/[number]"
                 <p className="text-sm text-text-muted">
                   {session.status.state === "open" ? "Locks" : "Locked"} <LocalTime iso={session.locksAt.toISOString()} />
                 </p>
-                <MemberStanding session={session} round={round} />
+                <OwnSessionSummary session={session} regularDrivers={round.regularDrivers} />
               </Card>
             </Link>
           </li>
