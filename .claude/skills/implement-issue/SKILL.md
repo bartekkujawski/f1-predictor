@@ -14,8 +14,12 @@ Run typechecking regularly, single test files regularly, and the full test suite
 
 Commit each step yourself as soon as it is green: one change, one commit, on the issue's branch.
 
-Once done, use /code-review to review the work. Each fix from the review is a commit of its own.
+Once done, use /code-review to review the work. The user decides each finding: fix, defer or drop.
 
-For every review finding the user decides to leave for later, open an issue labelled `needs-triage` (see `docs/agents/issue-tracker.md`). Quote the finding and the files it names. You are done when every finding is either fixed in a commit or has an issue, and your final message lists those issue numbers.
+- **Fix**: a commit of its own.
+- **Defer**: an issue labelled `needs-triage` (see `docs/agents/issue-tracker.md`), quoting the finding and the files it names.
+- **Drop**: nothing to do.
+
+You are done when every finding has the user's decision and it is carried out, and your final message lists the deferred findings' issue numbers.
 
 Push and open a PR only when the user asks.
