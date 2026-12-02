@@ -31,8 +31,8 @@ export type Home = {
   nextOpenRound: HomeRound | null;
   // Null until the first Session of the Season is scored.
   latestScoredSession: LatestScoredSession | null;
-  // The Season Table cut to the top 3, plus the Member's own row at its true position when they are
-  // not in it.
+  // The first 3 rows of the Season Table, plus the Member's own row at its true position when they
+  // are not among them.
   seasonTable: NamedSeasonTableRow[];
 };
 
@@ -91,12 +91,12 @@ const scoreOwnPrediction = async (
   return scoreSession(kind, toTop10(order), found.picks);
 };
 
-const SHORT_TABLE_POSITIONS = 3;
+const SHORT_TABLE_ROWS = 3;
 
-// Cut by position rather than by row count, so Members sharing third place are all kept instead of
-// some being dropped by nickname.
+// Cut by row count, not by position, so the table stays short even when many Members share a
+// position, as everyone does before the first Session is scored. Rows keep their true positions.
 const shortenSeasonTable = (table: NamedSeasonTableRow[]): NamedSeasonTableRow[] => {
-  const top = table.filter((row) => row.position <= SHORT_TABLE_POSITIONS);
+  const top = table.slice(0, SHORT_TABLE_ROWS);
   const own = table.find((row) => row.isViewer);
   return own && !top.includes(own) ? [...top, own] : top;
 };

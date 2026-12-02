@@ -8,7 +8,7 @@ import { savePrediction } from "../prediction/prediction";
 import { refresh } from "../refresh/refresh";
 import { createFakeResultsSource } from "../results-source/fake-results-source";
 import type { RaceResults, RegularDriver, ScheduledRound } from "../results-source/results-source";
-import { getHome } from "./home";
+import { getHome, type HomeOutcome } from "./home";
 
 const bahrain: ScheduledRound = {
   season: 2026,
@@ -150,20 +150,6 @@ describe("getHome", () => {
     expect(outcome.status === "found" && outcome.home.latestScoredSession).toBeNull();
   });
 
-  it("shows the top 3 of the Season Table, with the Member's own row once when they are in it", async () => {
-    const { db } = await syncedDatabase();
-    await predict(db, ania.id, 1, "Race", topTen);
-    await predict(db, appAdmin.id, 1, "Race", otherTopTen);
-    await refreshAt(db, AFTER_ROUND_1_RACE, { 1: results });
-
-    const outcome = await getHome({ db, clock: at(AFTER_ROUND_1_RACE) }, ania.id);
-
-    expect(outcome.status === "found" && outcome.home.seasonTable).toEqual([
-      { position: 1, nickname: "Ania", totalPoints: 900, exactHits: 10, isViewer: true },
-      { position: 2, nickname: "Bartek", totalPoints: 8 * 15 * 3, exactHits: 0, isViewer: false },
-    ]);
-  });
-
   // Bartek 900, Celina 600, Darek 360 and Emil 240 points; Ania has not predicted.
   const fiveMembersScored = async () => {
     const { db, joinCode } = await syncedDatabase();
@@ -191,19 +177,56 @@ describe("getHome", () => {
     ]);
   });
 
-  it("keeps every Member who shares a top-3 position", async () => {
+  it("shows the top 3 rows with the Member's own row once when they are in it", async () => {
     const db = await fiveMembersScored();
-    // Ania predicts the Race like Darek, so they share third place.
+    await refreshAt(db, AFTER_ROUND_1_RACE, { 1: results });
+
+    const outcome = await getHome({ db, clock: at(AFTER_ROUND_1_RACE) }, celina.id);
+
+    expect(outcome.status === "found" && outcome.home.seasonTable).toEqual([
+      { position: 1, nickname: "Bartek", totalPoints: 900, exactHits: 10, isViewer: false },
+      { position: 2, nickname: "Celina", totalPoints: 600, exactHits: 10, isViewer: true },
+      { position: 3, nickname: "Darek", totalPoints: 360, exactHits: 0, isViewer: false },
+    ]);
+  });
+
+  it("cuts a shared position at 3 rows, adding the Member's own row when the cut drops it", async () => {
+    const db = await fiveMembersScored();
+    // Ania predicts the Race like Darek, so they share third place; Ania comes first by nickname.
     await predict(db, ania.id, 1, "Race", otherTopTen);
     await refreshAt(db, AFTER_ROUND_1_RACE, { 1: results });
 
-    const outcome = await getHome({ db, clock: at(AFTER_ROUND_1_RACE) }, appAdmin.id);
+    const forBartek = await getHome({ db, clock: at(AFTER_ROUND_1_RACE) }, appAdmin.id);
+    const forDarek = await getHome({ db, clock: at(AFTER_ROUND_1_RACE) }, darek.id);
 
-    expect(outcome.status === "found" && outcome.home.seasonTable.map(({ position, nickname }) => [position, nickname])).toEqual([
+    const rows = (outcome: HomeOutcome) =>
+      outcome.status === "found" && outcome.home.seasonTable.map(({ position, nickname }) => [position, nickname]);
+    expect(rows(forBartek)).toEqual([
+      [1, "Bartek"],
+      [2, "Celina"],
+      [3, "Ania"],
+    ]);
+    expect(rows(forDarek)).toEqual([
       [1, "Bartek"],
       [2, "Celina"],
       [3, "Ania"],
       [3, "Darek"],
+    ]);
+  });
+
+  it("keeps the table short before anything is scored, when every Member shares first place", async () => {
+    const { db, joinCode } = await syncedDatabase();
+    for (const joining of [celina, darek, emil]) {
+      await joinLeague({ db }, joining.id, joinCode);
+    }
+
+    const outcome = await getHome({ db, clock: at(BEFORE_LOCK[1]) }, emil.id);
+
+    expect(outcome.status === "found" && outcome.home.seasonTable.map(({ position, nickname }) => [position, nickname])).toEqual([
+      [1, "Ania"],
+      [1, "Bartek"],
+      [1, "Celina"],
+      [1, "Emil"],
     ]);
   });
 
