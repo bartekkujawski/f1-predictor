@@ -7,9 +7,9 @@ import { SessionStatusBadge } from "../../../../calendar/session-status-badge";
 import { getCurrentSessionPredictions } from "../../../../prediction/current-prediction";
 import { PicksList } from "../../../../prediction/picks-list";
 import { PredictionForm } from "../../../../prediction/prediction-form";
+import { SessionScoreView } from "../../../../prediction/session-score-view";
 import type { SessionPredictions } from "../../../../prediction/prediction";
 import { Top10List } from "../../../../prediction/top-10-list";
-import type { SessionScore } from "../../../../scoring/session-score";
 import { Card } from "../../../../ui/card";
 
 // Shown until what the Session is scored against is published, instead of a Session Score of 0 for
@@ -25,12 +25,6 @@ const CANCELLED: Record<ScoredAgainst, string> = {
   "Starting Grid": "This Session was cancelled: the Race set no Starting Grid, so everyone scores 0.",
   "Official Classification": "This Session was cancelled: it has no Official Classification, so everyone scores 0.",
 };
-
-const SessionScoreView = ({ score }: { score: SessionScore }) => (
-  <p className="text-sm text-text-muted tabular-nums">
-    {score.points} points, {score.exactHits} {score.exactHits === 1 ? "Exact Hit" : "Exact Hits"}
-  </p>
-);
 
 const Top10View = ({ session: { status, top10, scoredAgainst, regularDrivers } }: { session: SessionPredictions }) => (
   <Card className="space-y-3">
@@ -103,7 +97,7 @@ export default async function SessionPage({ params }: PageProps<"/rounds/[number
           {session.visible.members.map(({ nickname, prediction, score }, index) => (
             <Card key={index} className="space-y-2">
               <h2 className="text-lg font-semibold">{nickname}</h2>
-              {score && <SessionScoreView score={score} />}
+              {score && <SessionScoreView score={score} className="text-sm text-text-muted" />}
               {prediction ? (
                 <PicksList prediction={prediction} regularDrivers={session.regularDrivers} />
               ) : (

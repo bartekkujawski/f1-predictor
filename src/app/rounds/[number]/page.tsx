@@ -6,17 +6,14 @@ import { SessionStatusBadge } from "../../../calendar/session-status-badge";
 import { getCurrentPlayerPredictions } from "../../../prediction/current-prediction";
 import type { RoundPredictions, RoundSession } from "../../../prediction/prediction";
 import { PredictionInShort } from "../../../prediction/prediction-in-short";
+import { SessionScoreView } from "../../../prediction/session-score-view";
 import { Card } from "../../../ui/card";
 
 // Where the Member stands in the Session: their Session Score once there is one, else their
 // Prediction in short. Predicting and the results are on the Session page.
 const MemberStanding = ({ session, round }: { session: RoundSession; round: RoundPredictions }) => {
   if (session.score) {
-    return (
-      <p className="tabular-nums">
-        {session.score.points} points, {session.score.exactHits} {session.score.exactHits === 1 ? "Exact Hit" : "Exact Hits"}
-      </p>
-    );
+    return <SessionScoreView score={session.score} />;
   }
   if (session.prediction) {
     return <PredictionInShort prediction={session.prediction} regularDrivers={round.regularDrivers} />;
