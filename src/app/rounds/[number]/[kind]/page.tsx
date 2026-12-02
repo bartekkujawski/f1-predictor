@@ -6,6 +6,7 @@ import { LocalTime } from "../../../../calendar/local-time";
 import { SessionStatusBadge } from "../../../../calendar/session-status-badge";
 import { getCurrentSessionPredictions } from "../../../../prediction/current-prediction";
 import { PicksList } from "../../../../prediction/picks-list";
+import { PredictionForm } from "../../../../prediction/prediction-form";
 import type { SessionPredictions } from "../../../../prediction/prediction";
 import { Top10List } from "../../../../prediction/top-10-list";
 import type { SessionScore } from "../../../../scoring/session-score";
@@ -42,7 +43,7 @@ const Top10View = ({ session: { status, top10, scoredAgainst, regularDrivers } }
   </Card>
 );
 
-// One Session's Predictions: the viewer's own until the Lock, every Member's from the Lock on.
+// One Session: the only place to predict, until the Lock. From the Lock on, every Member's Prediction.
 export default async function SessionPage({ params }: PageProps<"/rounds/[number]/[kind]">) {
   const { number, kind } = await params;
   const roundNumber = Number(number);
@@ -79,10 +80,16 @@ export default async function SessionPage({ params }: PageProps<"/rounds/[number
           </p>
           <Card className="space-y-3">
             <h2 className="text-lg font-semibold">Your Prediction</h2>
-            {session.visible.own ? (
-              <PicksList prediction={session.visible.own} regularDrivers={session.regularDrivers} />
+            {session.regularDrivers.length === 0 ? (
+              // Regular Drivers come from the Season's first Race (ADR-0002).
+              <p className="text-text-muted">The driver list is not available yet.</p>
             ) : (
-              <p className="text-text-muted">You have no Prediction for this Session yet.</p>
+              <PredictionForm
+                round={session.round.number}
+                kind={session.kind}
+                saved={session.visible.own}
+                regularDrivers={session.regularDrivers}
+              />
             )}
           </Card>
         </>

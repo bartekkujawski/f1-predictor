@@ -62,7 +62,7 @@ export default async function RoundPage({ params }: PageProps<"/rounds/[number]"
             // Regular Drivers come from the Season's first Race (ADR-0002).
             <p>The driver list is not available yet.</p>
           ) : (
-            <PredictionForm round={round.number} session={session} regularDrivers={round.regularDrivers} />
+            <PredictionForm round={round.number} kind={session.kind} saved={session.prediction} regularDrivers={round.regularDrivers} />
           )}
         </Card>
       ))}
