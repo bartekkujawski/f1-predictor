@@ -129,4 +129,18 @@ describe("RoundPage", () => {
     expect(text).toContain("120 points, 2 Exact Hits");
     expect(text).not.toContain("D01 D02");
   });
+
+  it.each([{ state: "scored", provisional: false }, { state: "cancelled" }] as const)(
+    "says a $state Session the Member did not predict has no Prediction, with its 0 points",
+    async (status) => {
+      roundWithSessions([
+        { kind: "Race", locksAt: LOCKS_AT, status, prediction: null, score: { points: 0, exactHits: 0 } },
+      ]);
+
+      const text = textOf(await renderRoundPage());
+
+      expect(text).toContain("No Prediction");
+      expect(text).toContain("0 points, 0 Exact Hits");
+    },
+  );
 });

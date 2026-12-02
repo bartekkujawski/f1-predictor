@@ -10,16 +10,24 @@ import { SessionScoreView } from "../../../prediction/session-score-view";
 import type { RegularDriver } from "../../../results-source/results-source";
 import { Card } from "../../../ui/card";
 
-// Where the Member stands in the Session: their Session Score once there is one, else their
-// Prediction in short. Predicting and the results are on the Session page.
+const NoPrediction = () => <p className="text-text-muted">No Prediction</p>;
+
+// How the Member did in the Session: their Session Score once there is one, else their Prediction
+// in short. A Member who did not predict is told so, also next to their 0 points, so the 0 is not a
+// mystery. Predicting and the results are on the Session page.
 const OwnSessionSummary = ({ session, regularDrivers }: { session: RoundSession; regularDrivers: RegularDriver[] }) => {
   if (session.score) {
-    return <SessionScoreView score={session.score} />;
+    return (
+      <>
+        {!session.prediction && <NoPrediction />}
+        <SessionScoreView score={session.score} />
+      </>
+    );
   }
   if (session.prediction) {
     return <PredictionInShort prediction={session.prediction} regularDrivers={regularDrivers} />;
   }
-  return <p className="text-text-muted">No Prediction</p>;
+  return <NoPrediction />;
 };
 
 // One Round: a card per Session, however many the Round has, each leading to its Session page.
